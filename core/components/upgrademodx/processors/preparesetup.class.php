@@ -39,30 +39,30 @@ class UpgradeMODXPreparesetupProcessor extends UgmProcessor {
     }
 
     /**
-     * Copy root config.core.php to setup/includes
-     * after adding setup key
+     * Load the root config.core.php in its original location during setup.
      * @throws Exception
      */
     public function prepareSetup() {
         sleep(2);
         $rootCoreConfig = $this->basePath. 'config.core.php';
-        $success = true;
         if (file_exists($rootCoreConfig)) {
-            $newStr = "define('MODX_SETUP_KEY', '@traditional@');\n?>";
-            $content = file_get_contents($rootCoreConfig);
-            if (strpos($content, 'MODX_SETUP_KEY') === false) {
-                if (strpos($content, '?>') !== false) {
-                    $content = str_replace('?>', $newStr, $content);
-                } else {
-                    $content .= "\n" . $newStr;
-                }
-                $setup = 'setup/includes/config.core.php';
-                $target = $this->devMode ? $this->tempDir . 'test/' . $setup : $this->basePath . $setup;
-                if (!file_put_contents($target, $content)) {
-                    throw new Exception($this->modx->lexicon('ugm_could_not_write') . ' ' .
-                        $this->modx->lexicon('ugm_to') .
-                        ' ' . $target);
-                }
+            // Do not relocate PHP code that may use __DIR__, __FILE__ or relative includes.
+            // In dev mode the root config remains in the original installation.
+            $configPath = $this->devMode
+                ? var_export($rootCoreConfig, true)
+                : "MODX_INSTALL_PATH . 'config.core.php'";
+            $content = "<?php\n"
+                . "if (!defined('MODX_CORE_PATH')) {\n"
+                . "    require_once " . $configPath . ";\n"
+                . "}\n"
+                . "if (!defined('MODX_CONFIG_KEY')) define('MODX_CONFIG_KEY', 'config');\n"
+                . "if (!defined('MODX_SETUP_KEY')) define('MODX_SETUP_KEY', '@traditional@');\n";
+            $setup = 'setup/includes/config.core.php';
+            $target = $this->devMode ? $this->tempDir . 'test/' . $setup : $this->basePath . $setup;
+            if (file_put_contents($target, $content) !== strlen($content)) {
+                throw new Exception($this->modx->lexicon('ugm_could_not_write') . ' ' .
+                    $this->modx->lexicon('ugm_to') .
+                    ' ' . $target);
             }
 
             /* Unlock Setup Directory */
